@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Finanças Pessoais &amp; Supermercado</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f6f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out; }
+  </style>
+</head>
+<body class="min-h-screen pb-24 md:pb-10">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate leading-tight">Meu Controle</h1>
+          <div class="flex items-center gap-1.5 text-xs text-slate-500">
+            <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+            <span id="syncStatusText" class="truncate">Modo Local</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Month Selector -->
+      <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200 shrink-0">
+        <button id="prevMonthBtn" type="button" class="p-1.5 rounded-lg hover:bg-white text-slate-600 transition" title="Mês anterior">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+        </button>
+        <span id="currentMonthLabel" class="px-2 sm:px-3 text-xs sm:text-sm font-semibold text-slate-800 min-w-[105px] sm:min-w-[130px] text-center capitalize">
+          Dezembro 2026
+        </span>
+        <button id="nextMonthBtn" type="button" class="p-1.5 rounded-lg hover:bg-white text-slate-600 transition" title="Próximo mês">
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Header Actions -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="openFirebaseBtn" type="button" class="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="Sincronização Firebase">
+          <i data-lucide="cloud" class="w-4 h-4 text-emerald-600"></i>
+          <span class="hidden sm:inline">Nuvem</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Desktop Navigation Tabs -->
+    <div class="hidden md:block border-t border-slate-100 bg-white">
+      <div class="max-w-6xl mx-auto px-6 flex gap-6">
+        <button type="button" data-tab="contas" class="tab-btn py-3 text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-2">
+          <i data-lucide="list-checks" class="w-4 h-4"></i> Contas &amp; Projeção
+        </button>
+        <button type="button" data-tab="supermercado" class="tab-btn py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2">
+          <i data-lucide="shopping-cart" class="w-4 h-4"></i> Crédito Supermercado
+        </button>
+        <button type="button" data-tab="bancos" class="tab-btn py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2">
+          <i data-lucide="landmark" class="w-4 h-4"></i> Saldos Bancários
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 space-y-5">
+
+    <!-- Projection Summary Strip (Always visible on Contas & Bancos) -->
+    <section id="summaryCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+          <span>Saldo nos Bancos</span>
+          <i data-lucide="landmark" class="w-4 h-4 text-slate-400"></i>
+        </div>
+        <div id="kpiBancos" class="text-lg sm:text-2xl font-bold text-slate-900 tabular-nums">R$ 0,00</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Atualização manual</div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-rose-600 mb-1">
+          <span>Falta Pagar</span>
+          <i data-lucide="arrow-down-circle" class="w-4 h-4 text-rose-500"></i>
+        </div>
+        <div id="kpiFaltaPagar" class="text-lg sm:text-2xl font-bold text-rose-600 tabular-nums">R$ 0,00</div>
+        <div id="kpiFaltaPagarSub" class="text-[11px] text-slate-400 mt-0.5">0 pendentes / 0 agendadas</div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-emerald-600 mb-1">
+          <span>Falta Receber</span>
+          <i data-lucide="arrow-up-circle" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div id="kpiFaltaReceber" class="text-lg sm:text-2xl font-bold text-emerald-600 tabular-nums">R$ 0,00</div>
+        <div id="kpiFaltaReceberSub" class="text-[11px] text-slate-400 mt-0.5">0 a receber</div>
+      </div>
+
+      <div id="kpiProjecaoCard" class="bg-slate-900 text-white rounded-2xl p-3.5 sm:p-4 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-300 mb-1">
+          <span>Projeção Fim do Mês</span>
+          <i data-lucide="trending-up" class="w-4 h-4 text-emerald-400"></i>
+        </div>
+        <div id="kpiProjecao" class="text-lg sm:text-2xl font-extrabold tabular-nums">R$ 0,00</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Bancos - Pagar + Receber</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: CONTAS RECORRENTES & AVULSAS -->
+    <section id="tab-contas" class="tab-panel space-y-4 animate-fade-in">
+      <!-- Action Bar -->
+      <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="addRecorrenteBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition shadow-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i> Nova Recorrente
+          </button>
+          <button id="addAvulsaBtn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition shadow-sm">
+            <i data-lucide="zap" class="w-4 h-4"></i> Despesa / Receita Avulsa
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative flex-1 sm:flex-initial">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="searchContasInput" type="text" placeholder="Buscar conta..." class="w-full sm:w-44 pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <select id="filterStatusSelect" class="px-2.5 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="all">Todos os status</option>
+            <option value="open">Em aberto (Pendente + Agendado)</option>
+            <option value="pendente">Só Pendentes</option>
+            <option value="agendado">Só Agendados</option>
+            <option value="pago">Só Pagos / Recebidos</option>
+          </select>
+          <select id="filterTipoSelect" class="px-2.5 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="all">Recorrentes + Avulsas</option>
+            <option value="recorrente">Só Recorrentes</option>
+            <option value="avulsa">Só Avulsas</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Info Banner about manual bank balance -->
+      <div class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+        <div class="flex items-center gap-2">
+          <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0"></i>
+          <span>Valores negativos (<strong>-</strong>) são <strong>contas a pagar</strong>; positivos (<strong>+</strong>) são <strong>a receber</strong>. Marcar como Pago não altera o saldo dos bancos.</span>
+        </div>
+        <button id="copyToNextMonthBtn" type="button" class="shrink-0 font-semibold text-amber-800 hover:underline hidden sm:inline">
+          Copiar p/ próximo mês &rarr;
+        </button>
+      </div>
+
+      <!-- Bills Table / Cards -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                <th class="py-3 px-3 sm:px-4 w-16 text-center">Dia</th>
+                <th class="py-3 px-3 sm:px-4">Descrição</th>
+                <th class="py-3 px-3 sm:px-4 hidden sm:table-cell">Tipo</th>
+                <th class="py-3 px-3 sm:px-4 text-right">Valor Estimado</th>
+                <th class="py-3 px-3 sm:px-4 text-center">Status</th>
+                <th class="py-3 px-3 sm:px-4 text-right w-20">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="contasTableBody" class="divide-y divide-slate-100 text-sm">
+              <!-- Rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+        <div id="contasEmptyState" class="hidden py-10 text-center text-slate-400 text-sm">
+          Nenhuma conta encontrada com os filtros atuais.
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CRÉDITO DO SUPERMERCADO -->
+    <section id="tab-supermercado" class="tab-panel hidden space-y-4 animate-fade-in">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Supermarket Balance & Quick Entry -->
+        <div class="lg:col-span-1 space-y-4">
+          <div class="bg-gradient-to-br from-emerald-700 to-teal-800 text-white rounded-2xl p-5 shadow-md">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-emerald-100">Crédito no Supermercado</span>
+              <i data-lucide="shopping-cart" class="w-5 h-5 text-emerald-200"></i>
+            </div>
+            <div id="superSaldoAtual" class="text-3xl font-extrabold tabular-nums">R$ 0,00</div>
+            <div class="mt-3 pt-3 border-t border-white/15 grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <div class="text-emerald-200">Sobra Anterior</div>
+                <div id="superSaldoAnterior" class="font-semibold tabular-nums">R$ 0,00</div>
+              </div>
+              <div>
+                <div class="text-emerald-200">Créditos (+)</div>
+                <div id="superTotalCreditos" class="font-semibold tabular-nums">R$ 0,00</div>
+              </div>
+              <div>
+                <div class="text-emerald-200">Compras (-)</div>
+                <div id="superTotalCompras" class="font-semibold tabular-nums">R$ 0,00</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fast Purchase / Credit Form -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="zap" class="w-4 h-4 text-emerald-600"></i> Lançamento Rápido
+            </h2>
+            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+              <button type="button" id="superModeCompra" class="py-2 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-sm transition">
+                - Compra
+              </button>
+              <button type="button" id="superModeCredito" class="py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-emerald-700 transition">
+                + Crédito
+              </button>
+            </div>
+            <form id="superForm" class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Valor (R$)</label>
+                <input id="superValorInput" type="number" step="0.01" min="0.01" required placeholder="Ex: 85,50" class="w-full px-3 py-2.5 text-base font-bold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="col-span-2">
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Descrição (opcional)</label>
+                  <input id="superDescInput" type="text" placeholder="Ex: Compra da semana" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Dia</label>
+                  <input id="superDiaInput" type="number" min="1" max="31" required class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <button id="superSubmitBtn" type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition shadow-sm">
+                Lançar Compra no Supermercado
+              </button>
+            </form>
+            <p class="text-[11px] text-slate-400">
+              A sobra deste mês é transferida automaticamente para o crédito inicial do mês seguinte. Não altera seus saldos bancários.
+            </p>
+          </div>
+        </div>
+
+        <!-- Supermarket History -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-800">Movimentações do Mês no Supermercado</h3>
+            <span id="superCountBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">0 lançamentos</span>
+          </div>
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                  <th class="py-2.5 px-4 w-16 text-center">Dia</th>
+                  <th class="py-2.5 px-4">Descrição</th>
+                  <th class="py-2.5 px-4 text-right">Valor</th>
+                  <th class="py-2.5 px-4 text-right w-16">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="superTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="superEmptyState" class="hidden py-12 text-center text-slate-400 text-sm">
+            Nenhuma compra ou crédito lançado neste mês ainda.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SALDOS BANCÁRIOS -->
+    <section id="tab-bancos" class="tab-panel hidden space-y-4 animate-fade-in">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Saldos das Contas Bancárias</h2>
+          <p class="text-xs text-slate-500">Atualize manualmente o saldo de cada banco. A soma alimenta a projeção do fim do mês.</p>
+        </div>
+        <button id="addBancoBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 self-start sm:self-auto transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Adicionar Banco
+        </button>
+      </div>
+
+      <div id="bancosGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 flex justify-around items-center h-16 px-2 shadow-lg">
+    <button type="button" data-tab="contas" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-emerald-600 font-semibold text-[11px] flex-1 py-1">
+      <i data-lucide="list-checks" class="w-5 h-5"></i>
+      <span>Contas</span>
+    </button>
+    <button type="button" data-tab="supermercado" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-500 font-medium text-[11px] flex-1 py-1">
+      <i data-lucide="shopping-cart" class="w-5 h-5"></i>
+      <span>Supermercado</span>
+    </button>
+    <button type="button" data-tab="bancos" class="mobile-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-500 font-medium text-[11px] flex-1 py-1">
+      <i data-lucide="landmark" class="w-5 h-5"></i>
+      <span>Bancos</span>
+    </button>
+  </nav>
+
+  <!-- MODAL: Nova/Editar Conta (Recorrente ou Avulsa) -->
+  <div id="contaModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl border border-slate-200 overflow-hidden animate-fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="contaModalTitle" class="text-base font-bold text-slate-900">Nova Conta</h3>
+        <button type="button" id="closeContaModal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="contaForm" class="p-5 space-y-4">
+        <input type="hidden" id="contaIdInput" />
+        <input type="hidden" id="contaTipoInput" value="recorrente" />
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Descrição</label>
+          <input id="contaNomeInput" type="text" required placeholder="Ex: Luz, Farmácia, Reembolso..." class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Dia do Vencimento</label>
+            <input id="contaDiaInput" type="number" min="1" max="31" required class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Natureza</label>
+            <select id="contaNaturezaInput" class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="pagar">(-) Conta a Pagar</option>
+              <option value="receber">(+) Conta a Receber</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Valor Estimado / Real (R$)</label>
+            <input id="contaValorInput" type="number" step="0.01" min="0" required placeholder="0,00" class="w-full px-3.5 py-2.5 text-sm font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+            <select id="contaStatusInput" class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="pendente">Falta Pagar / Receber</option>
+              <option value="agendado">Agendado</option>
+              <option value="pago">Pago / Recebido</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="cancelContaModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Novo Banco -->
+  <div id="bancoModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm shadow-xl border border-slate-200 overflow-hidden animate-fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Adicionar Conta Bancária</h3>
+        <button type="button" id="closeBancoModal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="bancoForm" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nome do Banco / Conta</label>
+          <input id="bancoNomeInput" type="text" required placeholder="Ex: Caixa, Santander..." class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Saldo Atual (R$)</label>
+          <input id="bancoSaldoInput" type="number" step="0.01" required value="0.00" class="w-full px-3.5 py-2.5 text-sm font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancelBancoModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white">Adicionar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Configuração Firebase & Backup -->
+  <div id="firebaseModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl border border-slate-200 animate-fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5 text-emerald-600"></i>
+          <h3 class="text-base font-bold text-slate-900">Sincronização Firebase (Celular + PC)</h3>
+        </div>
+        <button type="button" id="closeFirebaseModal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-sm">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-900 space-y-1.5">
+          <p class="font-bold">Como conectar em 3 minutos (gratuito):</p>
+          <ol class="list-decimal list-inside space-y-1">
+            <li>Acesse <strong>console.firebase.google.com</strong> e crie um projeto.</li>
+            <li>No menu lateral, vá em <strong>Criação &rarr; Firestore Database &rarr; Criar banco</strong> (modo de teste para uso pessoal ou configure sua regra).</li>
+            <li>Em <strong>Configurações do Projeto</strong> (&lt;/&gt; Web), copie o objeto <code>firebaseConfig</code> (em formato JSON) e cole abaixo.</li>
+            <li>Use o mesmo <strong>Código do Banco</strong> no celular e no computador para sincronizar automaticamente.</li>
+          </ol>
+        </div>
+
+        <form id="firebaseForm" class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Código do seu Banco de Dados (ex: minhas-financas-2026)</label>
+            <input id="fbWorkspaceInput" type="text" required placeholder="minhas-financas" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Firebase Config (cole o JSON ou o bloco const firebaseConfig = {...})</label>
+            <textarea id="fbConfigInput" rows="5" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", ...}' class="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+          </div>
+          <div id="fbErrorBox" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 space-y-1"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button type="button" id="disconnectFirebaseBtn" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Desconectar Nuvem</button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">Salvar e Sincronizar</button>
+          </div>
+        </form>
+
+        <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-600">Backup Manual (JSON):</span>
+          <div class="flex items-center gap-2">
+            <button type="button" id="exportJsonBtn" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Exportar</button>
+            <label class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">
+              Importar
+              <input id="importJsonInput" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Confirmar Exclusão -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl border border-slate-200 space-y-4 animate-fade-in">
+      <h3 class="text-base font-bold text-slate-900">Confirmar exclusão</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600">Tem certeza que deseja excluir este item?</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="confirmCancelBtn" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button type="button" id="confirmOkBtn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white">Excluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-20 md:bottom-6 right-4 z-50 bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'meu_controle_financeiro_v1';
+      const FB_SETTINGS_KEY = 'meu_controle_firebase_cfg_v1';
+
+      const INITIAL_RECURRING_TEMPLATE = [
+        { nome: 'Água', dia: 5, valor: -120.00 },
+        { nome: 'Internet', dia: 5, valor: -110.00 },
+        { nome: 'Luz', dia: 8, valor: -260.00 },
+        { nome: 'Celular', dia: 10, valor: -90.00 },
+        { nome: 'Streaming', dia: 10, valor: -85.00 },
+        { nome: 'Escola', dia: 10, valor: -950.00 },
+        { nome: 'Piano', dia: 12, valor: -220.00 },
+        { nome: 'Taekwondo', dia: 12, valor: -180.00 },
+        { nome: 'Mesada Lore e Óli', dia: 14, valor: -200.00 },
+        { nome: 'Cabelo Lore', dia: 15, valor: -120.00 },
+        { nome: 'Transporte', dia: 15, valor: -300.00 },
+        { nome: 'Prestação Casa', dia: 15, valor: -2100.00 },
+        { nome: 'Unimed', dia: 16, valor: -650.00 },
+        { nome: 'Seguro De Vida', dia: 18, valor: -140.00 },
+        { nome: 'Aluguel carro', dia: 20, valor: -1400.00 },
+        { nome: 'Inss', dia: 20, valor: -350.00 },
+        { nome: 'Impostos', dia: 20, valor: -450.00 },
+        { nome: 'Contador', dia: 20, valor: -320.00 },
+        { nome: 'Aposentadoria', dia: 22, valor: -400.00 },
+        { nome: 'Grama', dia: 22, valor: -150.00 },
+        { nome: 'Pedágio', dia: 23, valor: -90.00 },
+        { nome: 'Faturas Cartão', dia: 25, valor: -1800.00 },
+        { nome: 'Kamila', dia: 25, valor: -300.00 },
+        { nome: 'Rodrigo', dia: 25, valor: -300.00 },
+        { nome: 'Reembolso Enmac', dia: 26, valor: 650.00 },
+        { nome: 'Oferta 13º Sábado', dia: 28, valor: -100.00 }
+      ];
+
+      const INITIAL_BANKS = [
+        { id: 'b_mp', nome: 'MercadoPago', saldo: 0 },
+        { id: 'b_bb', nome: 'Banco do Brasil', saldo: 0 },
+        { id: 'b_nu', nome: 'Nubank', saldo: 0 },
+        { id: 'b_c6', nome: 'C6', saldo: 0 },
+        { id: 'b_in', nome: 'Inter', saldo: 0 }
+      ];
+
+      const MONTH_NAMES = [
+        'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+        'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+      ];
+
+      function uid() {
+        return 'id_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
+      }
+
+      function getCurrentMonthKey() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        return `${y}-${m}`;
+      }
+
+      function shiftMonthKey(monthKey, delta) {
+        const [y, m] = monthKey.split('-').map(Number);
+        const d = new Date(y, m - 1 + delta, 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      }
+
+      function formatMonthLabel(monthKey) {
+        const [y, m] = monthKey.split('-').map(Number);
+        return `${MONTH_NAMES[m - 1]} ${y}`;
+      }
+
+      function formatBRL(val) {
+        const num = Number(val) || 0;
+        return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      }
+
+      function createMonthFromTemplate(sourceMonth, carryOverSupermercado) {
+        const contas = sourceMonth
+          ? sourceMonth.contas
+              .filter(c => c.tipo === 'recorrente')
+              .map(c => ({
+                id: uid(),
+                nome: c.nome,
+                dia: c.dia,
+                valor: c.valor,
+                status: 'pendente',
+                tipo: 'recorrente'
+              }))
+          : INITIAL_RECURRING_TEMPLATE.map(item => ({
+              id: uid(),
+              nome: item.nome,
+              dia: item.dia,
+              valor: item.valor,
+              status: 'pendente',
+              tipo: 'recorrente'
+            }));
+
+        const bancos = sourceMonth
+          ? sourceMonth.bancos.map(b => ({ id: b.id, nome: b.nome, saldo: Number(b.saldo) || 0 }))
+          : INITIAL_BANKS.map(b => ({ ...b }));
+
+        return {
+          contas,
+          bancos,
+          supermercado: {
+            saldoInicial: Number(carryOverSupermercado) || 0,
+            movimentos: []
+          }
+        };
+      }
+
+      function calcSuperSaldo(monthObj) {
+        const sup = monthObj.supermercado || { saldoInicial: 0, movimentos: [] };
+        let saldo = Number(sup.saldoInicial) || 0;
+        let creditos = 0;
+        let compras = 0;
+        (sup.movimentos || []).forEach(mov => {
+          const v = Number(mov.valor) || 0;
+          saldo += v;
+          if (v >= 0) creditos += v;
+          else compras += Math.abs(v);
+        });
+        return { saldo, saldoInicial: Number(sup.saldoInicial) || 0, creditos, compras };
+      }
+
+      // App State
+      let state = {
+        activeMonth: getCurrentMonthKey(),
+        months: {}
+      };
+      let activeTab = 'contas';
+      let superMode = 'compra'; // 'compra' | 'credito'
+      let pendingConfirmCallback = null;
+
+      // Firebase handles
+      let fbDb = null;
+      let fbUnsub = null;
+      let fbWorkspace = 'minhas-financas';
+      let isRemoteApplying = false;
+
+      function loadLocalState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.months) {
+              state = parsed;
+            }
+          }
+        } catch (e) {}
+
+        if (!state.activeMonth) state.activeMonth = getCurrentMonthKey();
+        if (!state.months[state.activeMonth]) {
+          state.months[state.activeMonth] = createMonthFromTemplate(null, 0);
+        }
+      }
+
+      function saveState(skipRemote) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+        if (!skipRemote && fbDb && !isRemoteApplying) {
+          pushToFirebase();
+        }
+      }
+
+      function ensureMonth(monthKey) {
+        if (state.months[monthKey]) return state.months[monthKey];
+
+        // Find closest previous month to copy recurring items & supermarket carry-over
+        const prevKey = shiftMonthKey(monthKey, -1);
+        const existingKeys = Object.keys(state.months).sort();
+        let sourceKey = state.months[prevKey] ? prevKey : existingKeys[existingKeys.length - 1];
+        const sourceMonth = sourceKey ? state.months[sourceKey] : null;
+        const carryOver = sourceMonth ? calcSuperSaldo(sourceMonth).saldo : 0;
+
+        state.months[monthKey] = createMonthFromTemplate(sourceMonth, carryOver);
+        saveState();
+        return state.months[monthKey];
+      }
+
+      function getActiveMonthData() {
+        return ensureMonth(state.activeMonth);
+      }
+
+      // Toast
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      // Confirm Modal
+      function askConfirm(message, onOk) {
+        document.getElementById('confirmMessage').textContent = message;
+        pendingConfirmCallback = onOk;
+        document.getElementById('confirmModal').classList.remove('hidden');
+      }
+
+      // Rendering
+      function renderAll() {
+        const monthData = getActiveMonthData();
+        document.getElementById('currentMonthLabel').textContent = formatMonthLabel(state.activeMonth);
+        renderKPIs(monthData);
+        renderContas(monthData);
+        renderSupermercado(monthData);
+        renderBancos(monthData);
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderKPIs(monthData) {
+        const totalBancos = monthData.bancos.reduce((acc, b) => acc + (Number(b.saldo) || 0), 0);
+
+        let faltaPagar = 0;
+        let countPendente = 0;
+        let countAgendado = 0;
+        let faltaReceber = 0;
+        let countReceber = 0;
+
+        monthData.contas.forEach(c => {
+          const val = Number(c.valor) || 0;
+          if (c.status !== 'pago') {
+            if (val < 0) {
+              faltaPagar += Math.abs(val);
+              if (c.status === 'agendado') countAgendado++;
+              else countPendente++;
+            } else if (val > 0) {
+              faltaReceber += val;
+              countReceber++;
+            }
+          }
+        });
+
+        const projecao = totalBancos - faltaPagar + faltaReceber;
+
+        document.getElementById('kpiBancos').textContent = formatBRL(totalBancos);
+        document.getElementById('kpiFaltaPagar').textContent = formatBRL(faltaPagar);
+        document.getElementById('kpiFaltaPagarSub').textContent = `${countPendente} pendente(s) · ${countAgendado} agendada(s)`;
+        document.getElementById('kpiFaltaReceber').textContent = formatBRL(faltaReceber);
+        document.getElementById('kpiFaltaReceberSub').textContent = `${countReceber} a receber`;
+
+        const projEl = document.getElementById('kpiProjecao');
+        const projCard = document.getElementById('kpiProjecaoCard');
+        projEl.textContent = formatBRL(projecao);
+        if (projecao < 0) {
+          projCard.className = 'bg-rose-900 text-white rounded-2xl p-3.5 sm:p-4 shadow-sm';
+        } else {
+          projCard.className = 'bg-slate-900 text-white rounded-2xl p-3.5 sm:p-4 shadow-sm';
+        }
+      }
+
+      function renderContas(monthData) {
+        const search = document.getElementById('searchContasInput').value.trim().toLowerCase();
+        const statusFilter = document.getElementById('filterStatusSelect').value;
+        const tipoFilter = document.getElementById('filterTipoSelect').value;
+
+        const sorted = [...monthData.contas].sort((a, b) => (a.dia - b.dia) || a.nome.localeCompare(b.nome));
+
+        const filtered = sorted.filter(c => {
+          if (search && !c.nome.toLowerCase().includes(search)) return false;
+          if (tipoFilter !== 'all' && c.tipo !== tipoFilter) return false;
+          if (statusFilter === 'open' && c.status === 'pago') return false;
+          if (statusFilter !== 'all' && statusFilter !== 'open' && c.status !== statusFilter) return false;
+          return true;
+        });
+
+        const tbody = document.getElementById('contasTableBody');
+        const empty = document.getElementById('contasEmptyState');
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        tbody.innerHTML = filtered.map(c => {
+          const val = Number(c.valor) || 0;
+          const isReceber = val > 0;
+          const valClass = isReceber ? 'text-emerald-600' : 'text-rose-600';
+          const formattedVal = (isReceber ? '+' : '') + formatBRL(val);
+
+          const tipoBadge = c.tipo === 'avulsa'
+            ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700">Avulsa</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Recorrente</span>';
+
+          const rowOpacity = c.status === 'pago' ? 'bg-slate-50/70 opacity-75' : 'bg-white hover:bg-slate-50/60';
+
+          const statusBtnClass =
+            c.status === 'pago'
+              ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+              : c.status === 'agendado'
+              ? 'bg-amber-100 text-amber-800 border-amber-200'
+              : 'bg-rose-50 text-rose-700 border-rose-200';
+
+          const statusLabel =
+            c.status === 'pago'
+              ? (isReceber ? 'Recebido' : 'Pago')
+              : c.status === 'agendado'
+              ? 'Agendado'
+              : (isReceber ? 'A Receber' : 'Falta Pagar');
+
+          return `
+            <tr class="${rowOpacity} transition">
+              <td class="py-3 px-3 sm:px-4 text-center">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 text-slate-800 font-bold text-xs tabular-nums">
+                  ${String(c.dia).padStart(2, '0')}
+                </span>
+              </td>
+              <td class="py-3 px-3 sm:px-4">
+                <div class="font-semibold text-slate-900 ${c.status === 'pago' ? 'line-through text-slate-500' : ''}">${escapeHtml(c.nome)}</div>
+                <div class="sm:hidden mt-0.5">${tipoBadge}</div>
+              </td>
+              <td class="py-3 px-3 sm:px-4 hidden sm:table-cell">${tipoBadge}</td>
+              <td class="py-3 px-3 sm:px-4 text-right font-bold tabular-nums ${valClass}">
+                <button type="button" data-action="quick-val" data-id="${c.id}" class="hover:underline" title="Clique para editar valor">
+                  ${formattedVal}
+                </button>
+              </td>
+              <td class="py-3 px-3 sm:px-4 text-center">
+                <select data-action="status" data-id="${c.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer focus:outline-none ${statusBtnClass}">
+                  <option value="pendente" ${c.status === 'pendente' ? 'selected' : ''}>${isReceber ? 'A Receber' : 'Falta Pagar'}</option>
+                  <option value="agendado" ${c.status === 'agendado' ? 'selected' : ''}>Agendado</option>
+                  <option value="pago" ${c.status === 'pago' ? 'selected' : ''}>${isReceber ? 'Recebido' : 'Pago'}</option>
+                </select>
+              </td>
+              <td class="py-3 px-3 sm:px-4 text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-action="edit" data-id="${c.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Editar">
+                    <i data-lucide="pencil" class="w-4 h-4 pointer-events-none"></i>
+                  </button>
+                  <button type="button" data-action="delete" data-id="${c.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Excluir">
+                    <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderSupermercado(monthData) {
+        const calc = calcSuperSaldo(monthData);
+        document.getElementById('superSaldoAtual').textContent = formatBRL(calc.saldo);
+        document.getElementById('superSaldoAnterior').textContent = formatBRL(calc.saldoInicial);
+        document.getElementById('superTotalCreditos').textContent = formatBRL(calc.creditos);
+        document.getElementById('superTotalCompras').textContent = formatBRL(calc.compras);
+
+        const movs = [...(monthData.supermercado.movimentos || [])].sort((a, b) => b.dia - a.dia);
+        document.getElementById('superCountBadge').textContent = `${movs.length} lançamento(s)`;
+
+        const tbody = document.getElementById('superTableBody');
+        const empty = document.getElementById('superEmptyState');
+
+        if (movs.length === 0) {
+          tbody.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        tbody.innerHTML = movs.map(m => {
+          const v = Number(m.valor) || 0;
+          const isCred = v >= 0;
+          return `
+            <tr class="hover:bg-slate-50/70">
+              <td class="py-2.5 px-4 text-center font-semibold text-slate-600 tabular-nums">${String(m.dia).padStart(2, '0')}</td>
+              <td class="py-2.5 px-4">
+                <span class="font-medium text-slate-800">${escapeHtml(m.descricao || (isCred ? 'Crédito adicionado' : 'Compra supermercado'))}</span>
+              </td>
+              <td class="py-2.5 px-4 text-right font-bold tabular-nums ${isCred ? 'text-emerald-600' : 'text-rose-600'}">
+                ${isCred ? '+' : ''}${formatBRL(v)}
+              </td>
+              <td class="py-2.5 px-4 text-right">
+                <button type="button" data-super-del="${m.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Excluir">
+                  <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderBancos(monthData) {
+        const grid = document.getElementById('bancosGrid');
+        grid.innerHTML = monthData.bancos.map(b => `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between gap-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-sm">
+                  ${escapeHtml(b.nome.slice(0, 2).toUpperCase())}
+                </div>
+                <span class="font-bold text-slate-900">${escapeHtml(b.nome)}</span>
+              </div>
+              <button type="button" data-bank-del="${b.id}" class="p-1.5 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50" title="Remover banco">
+                <i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i>
+              </button>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Saldo Atual (R$)</label>
+              <div class="flex items-center gap-2">
+                <input type="number" step="0.01" data-bank-input="${b.id}" value="${Number(b.saldo).toFixed(2)}" class="w-full px-3 py-2 text-base font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums" />
+              </div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, s => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[s]));
+      }
+
+      // Tab Switching
+      function switchTab(tabName) {
+        activeTab = tabName;
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('tab-' + tabName).classList.remove('hidden');
+
+        // Summary cards visible on contas & bancos
+        document.getElementById('summaryCards').classList.toggle('hidden', tabName === 'supermercado');
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          const isMatch = btn.dataset.tab === tabName;
+          btn.classList.toggle('border-emerald-600', isMatch);
+          btn.classList.toggle('text-emerald-700', isMatch);
+          btn.classList.toggle('border-transparent', !isMatch);
+          btn.classList.toggle('text-slate-500', !isMatch);
+        });
+
+        document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+          const isMatch = btn.dataset.tab === tabName;
+          btn.classList.toggle('text-emerald-600', isMatch);
+          btn.classList.toggle('font-semibold', isMatch);
+          btn.classList.toggle('text-slate-500', !isMatch);
+          btn.classList.toggle('font-medium', !isMatch);
+        });
+      }
+
+      // Conta Modal Helpers
+      function openContaModal(tipo, existingConta) {
+        document.getElementById('contaIdInput').value = existingConta ? existingConta.id : '';
+        document.getElementById('contaTipoInput').value = existingConta ? existingConta.tipo : tipo;
+        document.getElementById('contaModalTitle').textContent = existingConta
+          ? 'Editar Conta'
+          : (tipo === 'avulsa' ? 'Nova Despesa / Receita Avulsa' : 'Nova Conta Recorrente');
+
+        document.getElementById('contaNomeInput').value = existingConta ? existingConta.nome : '';
+        document.getElementById('contaDiaInput').value = existingConta ? existingConta.dia : new Date().getDate();
+        const val = existingConta ? Number(existingConta.valor) : 0;
+        document.getElementById('contaNaturezaInput').value = val > 0 ? 'receber' : 'pagar';
+        document.getElementById('contaValorInput').value = existingConta ? Math.abs(val).toFixed(2) : '';
+        document.getElementById('contaStatusInput').value = existingConta ? existingConta.status : 'pendente';
+
+        document.getElementById('contaModal').classList.remove('hidden');
+        document.getElementById('contaNomeInput').focus();
+      }
+
+      // Firebase Sync
+      function showFbError(msg) {
+        const box = document.getElementById('fbErrorBox');
+        if (!box) return;
+        if (!msg) {
+          box.classList.add('hidden');
+          box.innerHTML = '';
+        } else {
+          box.classList.remove('hidden');
+          box.innerHTML = msg;
+        }
+      }
+
+      function formatFirestoreErrorHint(err) {
+        const code = (err && err.code) || '';
+        const msg = (err && err.message) || String(err || 'Erro desconhecido');
+        if (code === 'permission-denied' || msg.includes('permissions')) {
+          return `<strong>Permissão negada no Firestore:</strong> No Console do Firebase, vá em <em>Firestore Database &rarr; Regras</em> e permita leitura/escrita (ex: <code>allow read, write: if true;</code> para teste pessoal).`;
+        }
+        if (code === 'unavailable' || msg.includes('offline') || msg.includes('network')) {
+          return `<strong>Sem conexão com o servidor do Firebase:</strong> Verifique se o Firestore Database já foi criado no projeto e se o dispositivo tem acesso à internet.`;
+        }
+        if (code === 'not-found') {
+          return `<strong>Banco Firestore não encontrado:</strong> No Console do Firebase, clique em <em>Firestore Database &rarr; Criar banco de dados</em>.`;
+        }
+        return `<strong>Erro Firebase (${escapeHtml(code || 'conexão')}):</strong> ${escapeHtml(msg)}`;
+      }
+
+      function parseFirebaseConfig(raw) {
+        let txt = raw.trim();
+        // Remove JS comments (// ... and /* ... */)
+        txt = txt.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+        const firstBrace = txt.indexOf('{');
+        const lastBrace = txt.lastIndexOf('}');
+        if (firstBrace !== -1 && lastBrace !== -1) {
+          txt = txt.slice(firstBrace, lastBrace + 1);
+        }
+        try {
+          return JSON.parse(txt);
+        } catch (e) {
+          const jsonified = txt
+            .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+            .replace(/'/g, '"')
+            .replace(/,\s*([}\]])/g, '$1');
+          return JSON.parse(jsonified);
+        }
+      }
+
+      function updateSyncBadge(connected, label) {
+        const dot = document.getElementById('syncStatusDot');
+        const txt = document.getElementById('syncStatusText');
+        dot.className = 'w-2 h-2 rounded-full inline-block ' + (connected ? 'bg-emerald-500' : 'bg-amber-400');
+        txt.textContent = label;
+      }
+
+      function initFirebaseFromSaved() {
+        try {
+          const saved = localStorage.getItem(FB_SETTINGS_KEY);
+          if (!saved) return;
+          const { workspace, config } = JSON.parse(saved);
+          if (workspace && config && config.projectId) {
+            connectFirebase(workspace, config, true);
+          }
+        } catch (e) {}
+      }
+
+      function connectFirebase(workspace, config, silent) {
+        showFbError('');
+        if (typeof firebase === 'undefined' || !firebase.firestore) {
+          updateSyncBadge(false, 'SDK Firebase indisponível');
+          const msg = '<strong>Biblioteca do Firebase não carregou:</strong> Verifique sua conexão com a internet ou recarregue a página.';
+          showFbError(msg);
+          if (!silent) showToast('Biblioteca do Firebase não carregou.');
+          return;
+        }
+        try {
+          if (fbUnsub) { fbUnsub(); fbUnsub = null; }
+          const appName = 'app_' + Date.now();
+          const app = firebase.initializeApp(config, appName);
+          fbDb = firebase.firestore(app);
+          fbWorkspace = workspace.trim() || 'minhas-financas';
+          updateSyncBadge(true, 'Conectando...');
+
+          const docRef = fbDb.collection('finance_workspaces').doc(fbWorkspace);
+          fbUnsub = docRef.onSnapshot(snap => {
+            showFbError('');
+            if (snap.exists) {
+              const data = snap.data();
+              if (data && data.months) {
+                isRemoteApplying = true;
+                state.months = data.months;
+                if (!state.months[state.activeMonth]) {
+                  ensureMonth(state.activeMonth);
+                }
+                saveState(true);
+                renderAll();
+                isRemoteApplying = false;
+              }
+            } else {
+              pushToFirebase();
+            }
+            updateSyncBadge(true, `Nuvem: ${fbWorkspace}`);
+          }, err => {
+            updateSyncBadge(false, 'Erro na nuvem (modo local)');
+            showFbError(formatFirestoreErrorHint(err));
+            if (!silent) showToast('Erro no Firestore: ' + (err.message || err.code));
+          });
+
+          if (!silent) {
+            document.getElementById('firebaseModal').classList.add('hidden');
+            showToast('Conectando ao Firebase...');
+          }
+        } catch (err) {
+          updateSyncBadge(false, 'Modo Local');
+          const hint = `<strong>Erro ao inicializar Firebase:</strong> ${escapeHtml(err.message || String(err))}`;
+          showFbError(hint);
+          if (!silent) showToast('Erro ao inicializar Firebase: ' + (err.message || 'verifique os dados'));
+        }
+      }
+
+      function pushToFirebase() {
+        if (!fbDb) return;
+        fbDb.collection('finance_workspaces').doc(fbWorkspace).set({
+          months: state.months,
+          updatedAt: new Date().toISOString()
+        }).catch(err => {
+          updateSyncBadge(false, 'Erro ao salvar na nuvem');
+          showFbError(formatFirestoreErrorHint(err));
+          showToast('Erro ao salvar no Firestore: ' + (err.code || err.message));
+        });
+      }
+
+      // Event Listeners
+      document.querySelectorAll('.tab-btn, .mobile-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('prevMonthBtn').addEventListener('click', () => {
+        state.activeMonth = shiftMonthKey(state.activeMonth, -1);
+        ensureMonth(state.activeMonth);
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('nextMonthBtn').addEventListener('click', () => {
+        state.activeMonth = shiftMonthKey(state.activeMonth, 1);
+        ensureMonth(state.activeMonth);
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('copyToNextMonthBtn').addEventListener('click', () => {
+        const nextKey = shiftMonthKey(state.activeMonth, 1);
+        const curMonth = getActiveMonthData();
+        const carryOver = calcSuperSaldo(curMonth).saldo;
+        state.months[nextKey] = createMonthFromTemplate(curMonth, carryOver);
+        state.activeMonth = nextKey;
+        saveState();
+        renderAll();
+        showToast(`Contas recorrentes e crédito do mercado copiados para ${formatMonthLabel(nextKey)}!`);
+      });
+
+      // Filters
+      document.getElementById('searchContasInput').addEventListener('input', () => renderContas(getActiveMonthData()));
+      document.getElementById('filterStatusSelect').addEventListener('change', () => renderContas(getActiveMonthData()));
+      document.getElementById('filterTipoSelect').addEventListener('change', () => renderContas(getActiveMonthData()));
+
+      // Add Conta buttons
+      document.getElementById('addRecorrenteBtn').addEventListener('click', () => openContaModal('recorrente', null));
+      document.getElementById('addAvulsaBtn').addEventListener('click', () => openContaModal('avulsa', null));
+      document.getElementById('closeContaModal').addEventListener('click', () => document.getElementById('contaModal').classList.add('hidden'));
+      document.getElementById('cancelContaModal').addEventListener('click', () => document.getElementById('contaModal').classList.add('hidden'));
+
+      document.getElementById('contaForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const monthData = getActiveMonthData();
+        const id = document.getElementById('contaIdInput').value;
+        const tipo = document.getElementById('contaTipoInput').value;
+        const nome = document.getElementById('contaNomeInput').value.trim();
+        const dia = Math.min(31, Math.max(1, parseInt(document.getElementById('contaDiaInput').value, 10) || 1));
+        const absVal = Math.abs(parseFloat(document.getElementById('contaValorInput').value) || 0);
+        const natureza = document.getElementById('contaNaturezaInput').value;
+        const valor = natureza === 'receber' ? absVal : -absVal;
+        const status = document.getElementById('contaStatusInput').value;
+
+        if (id) {
+          const idx = monthData.contas.findIndex(c => c.id === id);
+          if (idx !== -1) {
+            monthData.contas[idx] = { ...monthData.contas[idx], nome, dia, valor, status };
+          }
+          showToast('Conta atualizada.');
+        } else {
+          monthData.contas.push({ id: uid(), nome, dia, valor, status, tipo });
+          showToast(tipo === 'avulsa' ? 'Lançamento avulso adicionado.' : 'Conta recorrente adicionada.');
+        }
+
+        document.getElementById('contaModal').classList.add('hidden');
+        saveState();
+        renderAll();
+      });
+
+      // Contas Table Delegation
+      document.getElementById('contasTableBody').addEventListener('change', e => {
+        const sel = e.target.closest('select[data-action="status"]');
+        if (!sel) return;
+        const monthData = getActiveMonthData();
+        const conta = monthData.contas.find(c => c.id === sel.dataset.id);
+        if (conta) {
+          conta.status = sel.value;
+          saveState();
+          renderAll();
+        }
+      });
+
+      document.getElementById('contasTableBody').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const monthData = getActiveMonthData();
+        const conta = monthData.contas.find(c => c.id === btn.dataset.id);
+        if (!conta) return;
+
+        if (btn.dataset.action === 'edit' || btn.dataset.action === 'quick-val') {
+          openContaModal(conta.tipo, conta);
+        } else if (btn.dataset.action === 'delete') {
+          askConfirm(`Excluir "${conta.nome}" deste mês?`, () => {
+            monthData.contas = monthData.contas.filter(c => c.id !== conta.id);
+            saveState();
+            renderAll();
+            showToast('Item excluído.');
+          });
+        }
+      });
+
+      // Supermarket Events
+      document.getElementById('superDiaInput').value = new Date().getDate();
+
+      function setSuperMode(mode) {
+        superMode = mode;
+        const btnCompra = document.getElementById('superModeCompra');
+        const btnCred = document.getElementById('superModeCredito');
+        const submitBtn = document.getElementById('superSubmitBtn');
+
+        if (mode === 'compra') {
+          btnCompra.className = 'py-2 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-sm transition';
+          btnCred.className = 'py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-emerald-700 transition';
+          submitBtn.className = 'w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition shadow-sm';
+          submitBtn.textContent = 'Lançar Compra no Supermercado';
+        } else {
+          btnCred.className = 'py-2 rounded-lg text-xs font-bold bg-white text-emerald-700 shadow-sm transition';
+          btnCompra.className = 'py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-rose-600 transition';
+          submitBtn.className = 'w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition shadow-sm';
+          submitBtn.textContent = 'Adicionar Crédito no Supermercado';
+        }
+      }
+
+      document.getElementById('superModeCompra').addEventListener('click', () => setSuperMode('compra'));
+      document.getElementById('superModeCredito').addEventListener('click', () => setSuperMode('credito'));
+
+      document.getElementById('superForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const monthData = getActiveMonthData();
+        const rawVal = Math.abs(parseFloat(document.getElementById('superValorInput').value) || 0);
+        if (rawVal <= 0) return;
+        const valor = superMode === 'compra' ? -rawVal : rawVal;
+        const descricao = document.getElementById('superDescInput').value.trim();
+        const dia = Math.min(31, Math.max(1, parseInt(document.getElementById('superDiaInput').value, 10) || 1));
+
+        monthData.supermercado.movimentos.push({
+          id: uid(),
+          dia,
+          descricao: descricao || (superMode === 'compra' ? 'Compra supermercado' : 'Crédito mensal'),
+          valor
+        });
+
+        document.getElementById('superValorInput').value = '';
+        document.getElementById('superDescInput').value = '';
+        saveState();
+        renderAll();
+        showToast(superMode === 'compra' ? 'Compra lançada no crédito!' : 'Crédito adicionado!');
+      });
+
+      document.getElementById('superTableBody').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-super-del]');
+        if (!btn) return;
+        const id = btn.dataset.superDel;
+        askConfirm('Excluir este lançamento do supermercado?', () => {
+          const monthData = getActiveMonthData();
+          monthData.supermercado.movimentos = monthData.supermercado.movimentos.filter(m => m.id !== id);
+          saveState();
+          renderAll();
+          showToast('Lançamento removido.');
+        });
+      });
+
+      // Bank Events
+      document.getElementById('bancosGrid').addEventListener('change', e => {
+        const inp = e.target.closest('input[data-bank-input]');
+        if (!inp) return;
+        const monthData = getActiveMonthData();
+        const bank = monthData.bancos.find(b => b.id === inp.dataset.bankInput);
+        if (bank) {
+          bank.saldo = parseFloat(inp.value) || 0;
+          saveState();
+          renderKPIs(monthData);
+          showToast(`Saldo de ${bank.nome} atualizado.`);
+        }
+      });
+
+      document.getElementById('bancosGrid').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-bank-del]');
+        if (!btn) return;
+        const monthData = getActiveMonthData();
+        const bank = monthData.bancos.find(b => b.id === btn.dataset.bankDel);
+        if (!bank) return;
+        askConfirm(`Remover o banco "${bank.nome}"?`, () => {
+          monthData.bancos = monthData.bancos.filter(b => b.id !== bank.id);
+          saveState();
+          renderAll();
+        });
+      });
+
+      document.getElementById('addBancoBtn').addEventListener('click', () => {
+        document.getElementById('bancoNomeInput').value = '';
+        document.getElementById('bancoSaldoInput').value = '0.00';
+        document.getElementById('bancoModal').classList.remove('hidden');
+      });
+      document.getElementById('closeBancoModal').addEventListener('click', () => document.getElementById('bancoModal').classList.add('hidden'));
+      document.getElementById('cancelBancoModal').addEventListener('click', () => document.getElementById('bancoModal').classList.add('hidden'));
+
+      document.getElementById('bancoForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const nome = document.getElementById('bancoNomeInput').value.trim();
+        const saldo = parseFloat(document.getElementById('bancoSaldoInput').value) || 0;
+        if (!nome) return;
+        getActiveMonthData().bancos.push({ id: uid(), nome, saldo });
+        document.getElementById('bancoModal').classList.add('hidden');
+        saveState();
+        renderAll();
+        showToast('Banco adicionado.');
+      });
+
+      // Firebase Modal
+      document.getElementById('openFirebaseBtn').addEventListener('click', () => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(FB_SETTINGS_KEY) || '{}');
+          document.getElementById('fbWorkspaceInput').value = saved.workspace || 'minhas-financas';
+          document.getElementById('fbConfigInput').value = saved.config ? JSON.stringify(saved.config, null, 2) : '';
+        } catch (e) {}
+        document.getElementById('firebaseModal').classList.remove('hidden');
+      });
+      document.getElementById('closeFirebaseModal').addEventListener('click', () => document.getElementById('firebaseModal').classList.add('hidden'));
+
+      document.getElementById('firebaseForm').addEventListener('submit', e => {
+        e.preventDefault();
+        showFbError('');
+        const workspace = document.getElementById('fbWorkspaceInput').value.trim() || 'minhas-financas';
+        const rawCfg = document.getElementById('fbConfigInput').value;
+        try {
+          const config = parseFirebaseConfig(rawCfg);
+          if (!config.projectId || !config.apiKey) throw new Error('Faltam projectId ou apiKey no bloco colado.');
+          try { localStorage.setItem(FB_SETTINGS_KEY, JSON.stringify({ workspace, config })); } catch (ex) {}
+          connectFirebase(workspace, config, false);
+        } catch (err) {
+          showFbError(`<strong>Não foi possível ler o Firebase Config:</strong> ${escapeHtml(err.message)}. Cole o bloco completo <code>const firebaseConfig = { ... };</code> ou o JSON válido.`);
+          showToast('Configuração do Firebase inválida.');
+        }
+      });
+
+      document.getElementById('disconnectFirebaseBtn').addEventListener('click', () => {
+        if (fbUnsub) { fbUnsub(); fbUnsub = null; }
+        fbDb = null;
+        try { localStorage.removeItem(FB_SETTINGS_KEY); } catch (e) {}
+        updateSyncBadge(false, 'Modo Local');
+        document.getElementById('firebaseModal').classList.add('hidden');
+        showToast('Desconectado da nuvem.');
+      });
+
+      // JSON Export / Import
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `meu-controle-${state.activeMonth}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (!parsed || !parsed.months) throw new Error('Formato inválido');
+            state = parsed;
+            saveState();
+            renderAll();
+            document.getElementById('firebaseModal').classList.add('hidden');
+            showToast('Backup importado com sucesso!');
+          } catch (err) {
+            showToast('Arquivo JSON inválido.');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Confirm Modal buttons
+      document.getElementById('confirmCancelBtn').addEventListener('click', () => {
+        pendingConfirmCallback = null;
+        document.getElementById('confirmModal').classList.add('hidden');
+      });
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        document.getElementById('confirmModal').classList.add('hidden');
+        if (pendingConfirmCallback) {
+          pendingConfirmCallback();
+          pendingConfirmCallback = null;
+        }
+      });
+
+      // Boot
+      loadLocalState();
+      renderAll();
+      initFirebaseFromSaved();
+    })();
+  </script>
+</body>
+</html>
